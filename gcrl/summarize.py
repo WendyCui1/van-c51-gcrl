@@ -11,6 +11,7 @@ from .protocol import ALGORITHMS, CHECKPOINTS, ENV_NAME
 
 def read_algorithm(root, algorithm):
     results = {}
+    agent_configs = set()
     for directory in sorted((root / algorithm).glob("seed_*")):
         config = json.loads((directory / "config.json").read_text())
         if config["smoke"] or config["env_name"] != ENV_NAME or config["algorithm"] != algorithm:
@@ -20,10 +21,17 @@ def read_algorithm(root, algorithm):
         scores = {int(row["step"]): 100 * float(row["overall"]) for row in rows}
         if len(rows) != len(CHECKPOINTS) or set(scores) != set(CHECKPOINTS):
             raise ValueError(f"Incomplete or duplicated checkpoint results in {directory}")
+        agent_configs.add(json.dumps(config["agent"], sort_keys=True))
         protocol = (
-            config["dataset_sha256"], config["gamma"], config["batch_size"], config["eval_episodes_per_goal"]
+            config["dataset_sha256"],
+            config["gamma"],
+            config["batch_size"],
+            config["eval_episodes_per_goal"],
+            json.dumps(config["goal_sampler"], sort_keys=True),
         )
         results[int(config["seed"])] = (scores, protocol)
+    if len(agent_configs) > 1:
+        raise ValueError(f"Use a separate output directory for each {algorithm} configuration.")
     return results
 
 
@@ -32,7 +40,7 @@ def compare(root):
     if not c51 or c51.keys() != trl.keys():
         raise ValueError("Both algorithms must have results for the same nonempty seed set.")
     if len({protocol for _, protocol in [*c51.values(), *trl.values()]}) != 1:
-        raise ValueError("Match the training data, discount, batch size, and episode count across runs.")
+        raise ValueError("Match the training data, discount, batch size, episode count, and goal sampler across runs.")
     for step in CHECKPOINTS:
         c51_scores = [c51[seed][0][step] for seed in sorted(c51)]
         trl_scores = [trl[seed][0][step] for seed in sorted(trl)]

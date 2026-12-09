@@ -5,8 +5,8 @@
 | 设置 | C51 + TD(n) | TRL |
 | --- | --- | --- |
 | 价值更新 | VAN-Flow 的 51 原子投影与 `n` 步分布式 TD，按均值选动作 | 原版传递 Bellman 更新与 expectile BCE，expectile 0.7 |
-| 策略 | VAN-Flow 的单步动作 flow，候选动作数 8，BC 权重 1.0 | 原版 RPG / DDPG+BC，BC 系数 0.7 |
-| 网络 | 原版 VAN 4×512 | 采用 TRL 公开 AntMaze Large 配置的 3×512 |
+| 策略 | VAN-Flow 的 flow 策略，每次决策输出一个环境动作，10 步积分，候选动作数 8，BC 权重 1.0 | 原版 RPG / DDPG+BC，BC 系数 0.7 |
+| 网络 | 原版 VAN 4×512 | 采用 [TRL 公开 AntMaze Large 配置](https://github.com/aoberai/trl/blob/adfec6f2493146bca268f08feaf571765534cc03/hyperparameters.sh#L11)的 3×512 |
 | 状态与目标 | 两者均使用 OGBench 原始完整状态和目标观测 | 同左 |
 | 采样与预算 | 两者均用 TRL 的目标重标记和同轨迹采样，batch 1024，`gamma=0.999` | 同左 |
 
