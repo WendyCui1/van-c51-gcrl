@@ -1,3 +1,7 @@
+## AntMaze Giant 多目标离线实验
+
+[C51 + TD(n) 与 TRL 的实验设置和内网运行命令](gcrl/README.md)。在 `antmaze-giant-navigate-v0` 上，每条曲线在 100k、200k、400k 次梯度更新时评估五个目标。
+
 # VAN-Flow: Variance-Averse $n$-Step Offline RL for Sparse Long-Horizon Environments
 
 [![NeurIPS 2026](https://img.shields.io/badge/NeurIPS-2026-4b44ce.svg)](https://9hyeon1225.github.io/van/)

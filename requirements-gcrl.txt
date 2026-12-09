@@ -1,0 +1,12 @@
+jax==0.6.0
+flax==0.10.5
+optax==0.2.4
+chex==0.1.89
+orbax-checkpoint==0.11.12
+distrax==0.1.5
+tensorflow-probability==0.25.0
+ml_collections==1.1.0
+ogbench==1.2.0
+gymnasium==0.29.1
+mujoco==3.3.7
+numpy==2.2.5
