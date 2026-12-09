@@ -19,16 +19,15 @@ def hindsight_targets(starts, goals, trajectory_ends, n_step, gamma):
 
 
 def c51_batch(batch, starts, dataset, n_step, gamma):
-    """Adapt an official TRL minibatch to the VAN one-action flow interface."""
+    """Construct the critic-only C51 batch from shared hindsight samples."""
     trajectory_ends = dataset.terminal_locs[np.searchsorted(dataset.terminal_locs, starts)]
     ends, rewards, discounts = hindsight_targets(
         starts, starts + batch["value_offsets"], trajectory_ends, n_step, gamma
     )
     return {
-        "observations": np.concatenate((batch["observations"], batch["actor_goals"]), axis=-1),
-        "critic_observations": np.concatenate((batch["observations"], batch["value_goals"]), axis=-1),
+        "observations": np.concatenate((batch["observations"], batch["value_goals"]), axis=-1),
         "next_observations": np.concatenate((dataset.get_observations(ends), batch["value_goals"]), axis=-1),
-        "actions": batch["actions"][:, None, :],
+        "actions": batch["actions"],
         "rewards": rewards,
         "discounts": discounts,
     }

@@ -16,6 +16,8 @@ def read_algorithm(root, algorithm):
         config = json.loads((directory / "config.json").read_text())
         if config["smoke"] or config["env_name"] != ENV_NAME or config["algorithm"] != algorithm:
             raise ValueError(f"Unexpected experiment configuration in {directory}")
+        if algorithm == "c51" and config["agent"]["agent_name"] != "c51_td":
+            raise ValueError(f"{directory} is from the previous flow actor experiment. Use critic-only C51 results.")
         with (directory / "eval.csv").open(newline="") as handle:
             rows = list(csv.DictReader(handle))
         scores = {int(row["step"]): 100 * float(row["overall"]) for row in rows}

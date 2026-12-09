@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
@@ -45,6 +48,49 @@ class MultiStepTargetsTest(unittest.TestCase):
         np.testing.assert_array_equal(reward, [1])
         np.testing.assert_array_equal(discount, [0])
 
+    def test_c51_trains_only_a_single_critic(self):
+        import jax
+        from gcrl.agent import C51Agent, c51_config
+
+        config = c51_config()
+        config.hidden_dims = (8,)
+        config.target_update_interval = 1
+        example_observation = np.zeros(6, dtype=np.float32)
+        example_action = np.zeros(2, dtype=np.float32)
+        agent = C51Agent.create(0, example_observation, example_action, config)
+        self.assertEqual(set(agent.network.params), {"Dense_0", "Dense_1"})
+        batch = {
+            "observations": example_observation[None],
+            "next_observations": example_observation[None],
+            "actions": example_action[None],
+            "rewards": np.array([1], dtype=np.float32),
+            "discounts": np.array([0], dtype=np.float32),
+        }
+        updated, metrics = agent.update(batch)
+        self.assertTrue(np.isfinite(metrics["critic/critic_loss"]))
+        self.assertTrue(any(
+            not np.array_equal(before, after)
+            for before, after in zip(
+                jax.tree.leaves(agent.network.params), jax.tree.leaves(updated.network.params)
+            )
+        ))
+        for target, online in zip(jax.tree.leaves(updated.target_params), jax.tree.leaves(updated.network.params)):
+            np.testing.assert_array_equal(target, online)
+
+    def test_greedy_search_optimizes_each_bounded_continuous_action(self):
+        import jax
+        import jax.numpy as jnp
+        from gcrl.agent import greedy_box_action
+
+        optimum = jnp.array([[0.5, -0.35], [-0.6, 0.6]])
+        actions = greedy_box_action(
+            lambda candidates: -jnp.square(candidates - optimum[:, None]).sum(axis=-1),
+            jax.random.PRNGKey(0), batch_shape=(2,), action_dim=2,
+        )
+        self.assertEqual(actions.shape, (2, 2))
+        self.assertTrue(np.all(np.abs(actions) <= 1))
+        np.testing.assert_allclose(actions, optimum, atol=0.18)
+
     def test_projection_preserves_mass_and_first_moment(self):
         from gcrl.agent import C51Agent, c51_config
 
@@ -53,8 +99,7 @@ class MultiStepTargetsTest(unittest.TestCase):
         rewards = np.array([0.2, 0.55], dtype=np.float32)
         discounts = np.array([0.7, 0], dtype=np.float32)
         config = c51_config()
-        config.actor_hidden_dims = (8,)
-        config.value_hidden_dims = (8,)
+        config.hidden_dims = (8,)
         agent = C51Agent.create(0, np.zeros(6, dtype=np.float32), np.zeros(2, dtype=np.float32), config)
 
         projected = np.asarray(agent.categorical_projection(distribution, rewards, discounts))
@@ -62,6 +107,27 @@ class MultiStepTargetsTest(unittest.TestCase):
         np.testing.assert_allclose(
             projected @ agent.z, rewards + discounts * (distribution @ agent.z), atol=1e-6
         )
+
+
+class ReportTest(unittest.TestCase):
+    def test_rejects_legacy_flow_actor_as_c51(self):
+        from gcrl.protocol import CHECKPOINTS, ENV_NAME
+        from gcrl.summarize import read_algorithm
+
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / "c51" / "seed_0"
+            directory.mkdir(parents=True)
+            config = {
+                "algorithm": "c51", "smoke": False, "env_name": ENV_NAME,
+                "agent": {"agent_name": "van"}, "seed": 0, "goal_sampler": {},
+                "dataset_sha256": "test", "gamma": 0.999, "batch_size": 1024,
+                "eval_episodes_per_goal": 50,
+            }
+            (directory / "config.json").write_text(json.dumps(config))
+            (directory / "eval.csv").write_text("step,overall\n" + "".join(f"{step},0.5\n" for step in CHECKPOINTS))
+            with self.assertRaisesRegex(ValueError, "critic-only C51"):
+                read_algorithm(root, "c51")
 
 
 if __name__ == "__main__":

@@ -35,11 +35,11 @@ def goal_sampler(dataset, gamma):
 
 def build_agent(args, sampler, example):
     if args.algorithm == "c51":
-        config = c51_config(args.n_step, args.gamma, args.flow_bc_weight)
+        config = c51_config(args.n_step, args.gamma)
         config.batch_size = args.batch_size
         if args.smoke:
-            config.actor_hidden_dims = config.value_hidden_dims = (32, 32)
-        observation = np.concatenate((example["observations"][0], example["actor_goals"][0]))
+            config.hidden_dims = (32, 32)
+        observation = np.concatenate((example["observations"][0], example["value_goals"][0]))
         return C51Agent.create(args.seed, observation, example["actions"][0], config)
 
     config = sampler.config
@@ -171,21 +171,20 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--n-step", type=int, default=8, help="C51 backup horizon.")
     parser.add_argument("--gamma", type=float, default=0.999)
-    parser.add_argument("--flow-bc-weight", type=float, default=1.0)
     parser.add_argument("--batch-size", type=int)
     parser.add_argument("--eval-episodes", type=int)
     parser.add_argument("--smoke", action="store_true", help="Two small updates and capped rollouts for wiring checks.")
     args = parser.parse_args()
     if args.out is None:
-        args.out = Path("runs/smoke" if args.smoke else "runs/formal")
+        args.out = Path("runs/smoke-c51-only" if args.smoke else "runs/c51-only")
     if args.batch_size is None:
         args.batch_size = 8 if args.smoke else 1024
     if args.eval_episodes is None:
         args.eval_episodes = 1 if args.smoke else 50
     if min(args.n_step, args.batch_size, args.eval_episodes) < 1 or not 0 < args.gamma < 1:
         parser.error("Use positive n-step, batch size, evaluation episodes, and 0 < gamma < 1.")
-    if args.seed < 0 or not np.isfinite(args.flow_bc_weight) or args.flow_bc_weight < 0:
-        parser.error("Use a nonnegative seed and a finite, nonnegative flow BC weight.")
+    if args.seed < 0:
+        parser.error("Use a nonnegative seed.")
     train(args)
 
 

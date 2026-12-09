@@ -7,6 +7,7 @@ import jax.numpy as jnp
 import ml_collections
 import optax
 
+from utils.categorical import project_distribution
 from utils.encoders import encoder_modules
 from utils.flax_utils import ModuleDict, TrainState, nonpytree_field
 from utils.networks import ActorVectorField, Value
@@ -195,46 +196,7 @@ class van(flax.struct.PyTreeNode):
         discounts: (B,)
         returns: m (B, num_atoms)
         """
-        B = rewards.shape[0]
-        num_atoms = self.config['num_atoms']
-        v_min = self.config['v_min']
-        v_max = self.config['v_max']
-        z = jnp.linspace(v_min, v_max, num_atoms)
-        delta_z = (v_max - v_min) / (num_atoms - 1)
-
-        # Tz: (B, num_atoms)
-        Tz = rewards[:, None] + discounts[:, None] * z[None, :]
-        Tz = jnp.clip(Tz, v_min, v_max)
-
-        b = (Tz - v_min) / delta_z  # (B, num_atoms)
-        l = jnp.floor(b).astype(jnp.int32)
-        u = jnp.ceil(b).astype(jnp.int32)
-
-        # clip
-        l = jnp.clip(l, 0, num_atoms - 1)
-        u = jnp.clip(u, 0, num_atoms - 1)
-
-        m = jnp.zeros((B, num_atoms))
-
-        batch_idx = jnp.arange(B)[:, None]
-        batch_idx = jnp.broadcast_to(batch_idx, l.shape)
-
-        # weight to lower and upper bins
-        upper_weight = (b - l)  # (B, num_atoms)
-        lower_weight = (u - b)  # (B, num_atoms)
-
-        # When l == u, lower_weight == upper_weight == 0, so we want full mass to that bin.
-        # So handle integer case explicitly:
-        same = (l == u)
-        # add lower
-        m = m.at[(batch_idx, l)].add(next_dist * (lower_weight + same.astype(jnp.float32)))
-        # add upper
-        m = m.at[(batch_idx, u)].add(next_dist * (upper_weight))
-
-        # ensure numerical normalization (optional)
-        m = m / (m.sum(axis=-1, keepdims=True) + 1e-12)
-
-        return m
+        return project_distribution(self.z, next_dist, rewards, discounts)
 
     def actor_loss(self, batch, grad_params, rng):
         """Compute the FQL actor loss."""
